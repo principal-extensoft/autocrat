@@ -1,0 +1,168 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - SecuredServiceApi</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/SecuredServiceApi.styles.css" asp-append-version="true" />
+    <style>
+        .mono { font-family: monospace; font-size: .75rem; }
+        .token-box { max-height: 100px; overflow:auto; }
+        .claims-dl dt { font-weight:600; }
+        .countdown-expiring { color:#dc3545; font-weight:600; }
+    </style>
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">SecuredServiceApi</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+                    </ul>
+                    <div class="d-flex">
+                        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#callsModal">Calls</button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container">
+        <main role="main" class="pb-3">@RenderBody()</main>
+    </div>
+
+    <footer class="border-top footer text-muted">
+        <div class="container">&copy; 2025 - SecuredServiceApi - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></div>
+    </footer>
+
+    <!-- Calls Modal -->
+    <div class="modal fade" id="callsModal" tabindex="-1" aria-labelledby="callsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="callsModalLabel">API Calls</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="callsLoading" class="text-muted">Loading calls...</div>
+                    <div id="callsError" class="alert alert-danger d-none"></div>
+                    <div id="callsContent" class="d-none">
+                        <div class="accordion" id="callsAccordion"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button id="refreshCallsBtn" class="btn btn-sm btn-secondary">Refresh</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        // Element references (previously missing)
+        const callsModal = document.getElementById('callsModal');
+        const callsLoading = document.getElementById('callsLoading');
+        const callsError = document.getElementById('callsError');
+        const callsContent = document.getElementById('callsContent');
+        const callsAccordion = document.getElementById('callsAccordion');
+        const refreshCallsBtn = document.getElementById('refreshCallsBtn');
+
+        const ROLE_URI = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
+        let callsCountdownTimer = null;
+        function clearCallsCountdown() { if (callsCountdownTimer) { clearInterval(callsCountdownTimer); callsCountdownTimer = null; } }
+        function startCallsCountdown() {
+            clearCallsCountdown();
+            callsCountdownTimer = setInterval(() => {
+                document.querySelectorAll('[data-exp-epoch]').forEach(sp => {
+                    const expMs = parseInt(sp.getAttribute('data-exp-epoch'), 10) * 1000;
+                    const diff = expMs - Date.now();
+                    if (diff <= 0) { sp.textContent = 'Expired'; sp.classList.add('countdown-expiring'); return; }
+                    const totalSec = Math.floor(diff / 1000);
+                    const h = Math.floor(totalSec / 3600), m = Math.floor((totalSec % 3600) / 60), s = totalSec % 60;
+                    sp.textContent = `${h}h ${m}m ${s}s`;
+                    if (totalSec <= 30) sp.classList.add('countdown-expiring'); else sp.classList.remove('countdown-expiring');
+                });
+            }, 1000);
+        }
+
+        async function loadCalls() {
+            callsError.classList.add('d-none');
+            callsLoading.classList.remove('d-none');
+            callsContent.classList.add('d-none');
+            callsAccordion.innerHTML = '';
+            try {
+                const r = await fetch('/api/calls');
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const data = await r.json();
+                if (!Array.isArray(data) || data.length === 0) {
+                    callsAccordion.innerHTML = '<div class="text-muted">No calls.</div>';
+                } else {
+                    data.forEach((c, idx) => {
+                        const itemId = 'call' + idx;
+                        const statusBadge = c.success ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-danger">Fail</span>';
+                        const headerBtn = `<button class=\"accordion-button collapsed\" type=\"button\" data-bs-toggle=\"collapse\" data-bs-target=\"#collapse${itemId}\" aria-expanded=\"false\" aria-controls=\"collapse${itemId}\">` +
+                            `${statusBadge} ${new Date(c.timeUtc).toLocaleString()} ${c.path} (${c.statusCode})` +
+                            `</button>`;
+                        const claimsHtml = buildClaimsDl(c.claims);
+                        const timingHtml = addTiming(c.claims);
+                        const bodyHtml = `<div class=\"accordion-body\">` +
+                            `<div class='mb-2'><strong>Token:</strong><div class='border rounded p-2 mono token-box mb-2'>${c.token || '<span class=\'text-muted\'>No token</span>'}</div></div>` +
+                            `<dl class='row claims-dl mono'>${claimsHtml}</dl>` +
+                            `${timingHtml}` +
+                            `</div>`;
+                        callsAccordion.insertAdjacentHTML('beforeend', `<div class=\"accordion-item\"><h2 class=\"accordion-header\" id=\"heading${itemId}\">${headerBtn}</h2><div id=\"collapse${itemId}\" class=\"accordion-collapse collapse\" aria-labelledby=\"heading${itemId}\" data-bs-parent=\"#callsAccordion\">${bodyHtml}</div></div>`);
+                    });
+                }
+                callsLoading.classList.add('d-none');
+                callsContent.classList.remove('d-none');
+                startCallsCountdown();
+            } catch (err) {
+                callsLoading.classList.add('d-none');
+                callsError.textContent = 'Failed to load calls: ' + err;
+                callsError.classList.remove('d-none');
+            }
+        }
+
+        function buildClaimsDl(claims) {
+            if (!claims) return '<dt class="col-sm-12">No claims</dt>';
+            return Object.entries(claims).map(([k, v]) => {
+                const label = k === ROLE_URI ? 'role' : (k==='token-index'?'token-index':k);
+                const vals = Array.isArray(v) ? v.join(', ') : v;
+                return `<dt class='col-sm-4'>${label}</dt><dd class='col-sm-8'>${vals}</dd>`;
+            }).join('');
+        }
+        function addTiming(claims) {
+            if (!claims || !claims['exp']) return '';
+            const first = claims['exp'][0];
+            if (!first || isNaN(first)) return '';
+            const secs = parseInt(first, 10);
+            const expDate = new Date(secs * 1000);
+            const ticks = (secs * 1000 * 10000 + 621355968000000000).toString();
+            const diff = expDate.getTime() - Date.now();
+            let remaining = 'expired', remSec = '0';
+            if (diff > 0) {
+                const tsSec = Math.floor(diff / 1000); remSec = tsSec.toString();
+                const h = Math.floor(tsSec / 3600), m = Math.floor((tsSec % 3600) / 60), s = tsSec % 60;
+                remaining = `${h}h ${m}m ${s}s`;
+            }
+            return `<div class='small text-muted'>Exp: ${expDate.toISOString()} | Ticks: ${ticks} | Remaining: <span data-exp-epoch='${secs}'>${remaining}</span> (${remSec}s)</div>`;
+        }
+
+        // Event wiring (after definitions)
+        callsModal.addEventListener('show.bs.modal', loadCalls);
+        refreshCallsBtn.addEventListener('click', loadCalls);
+        callsModal.addEventListener('hidden.bs.modal', clearCallsCountdown);
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

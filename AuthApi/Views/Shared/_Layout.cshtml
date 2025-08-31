@@ -1,0 +1,181 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - AuthApi</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/AuthApi.styles.css" asp-append-version="true" />
+    <style>
+        .mono { font-family: monospace; font-size: .75rem; }
+        .token-box { max-height:140px; overflow:auto; }
+        .claims-dl dt { font-weight:600; }
+        .countdown-expiring { color:#dc3545; font-weight:600; }
+    </style>
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">AuthApi</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+                    </ul>
+                    <div class="d-flex">
+                        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#sessionsModal">Sessions</button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container">
+        <main role="main" class="pb-3">@RenderBody()</main>
+    </div>
+
+    <footer class="border-top footer text-muted">
+        <div class="container">&copy; 2025 - AuthApi - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></div>
+    </footer>
+
+    <!-- Sessions Modal -->
+    <div class="modal fade" id="sessionsModal" tabindex="-1" aria-labelledby="sessionsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="sessionsModalLabel">Client Sessions</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="sessionsLoading" class="text-muted">Loading sessions...</div>
+                    <div id="sessionsError" class="alert alert-danger d-none"></div>
+                    <div id="sessionsContent" class="d-none">
+                        <div class="accordion" id="sessionsAccordion"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button id="refreshSessionsBtn" class="btn btn-sm btn-secondary">Refresh</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        // Element refs (previously missing caused script errors)
+        const sessionsModal = document.getElementById('sessionsModal');
+        const sessionsLoading = document.getElementById('sessionsLoading');
+        const sessionsError = document.getElementById('sessionsError');
+        const sessionsContent = document.getElementById('sessionsContent');
+        const sessionsAccordion = document.getElementById('sessionsAccordion');
+        const refreshSessionsBtn = document.getElementById('refreshSessionsBtn');
+
+        const ROLE_URI = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
+        let tokenCountdownTimer=null;
+        function clearTokenCountdown(){ if(tokenCountdownTimer){ clearInterval(tokenCountdownTimer); tokenCountdownTimer=null; } }
+        function startTokenCountdown(){
+            clearTokenCountdown();
+            tokenCountdownTimer = setInterval(()=>{
+                const spans = document.querySelectorAll('[data-exp-epoch]');
+                const now = Date.now();
+                spans.forEach(sp=>{
+                    const expMs = parseInt(sp.getAttribute('data-exp-epoch'),10)*1000;
+                    const diff = expMs - now;
+                    if(diff <= 0){ sp.textContent='Expired'; sp.classList.add('countdown-expiring'); return; }
+                    const totalSec = Math.floor(diff/1000);
+                    const h=Math.floor(totalSec/3600), m=Math.floor((totalSec%3600)/60), s=totalSec%60;
+                    sp.textContent = `${h}h ${m}m ${s}s`; if(totalSec<=30) sp.classList.add('countdown-expiring'); else sp.classList.remove('countdown-expiring');
+                });
+            },1000);
+        }
+
+        async function loadSessions(){
+            sessionsError.classList.add('d-none');
+            sessionsLoading.classList.remove('d-none');
+            sessionsContent.classList.add('d-none');
+            sessionsAccordion.innerHTML='';
+            try {
+                const r = await fetch('/api/sessions');
+                if(!r.ok) throw new Error('HTTP '+r.status);
+                const data = await r.json();
+                if(!Array.isArray(data) || data.length === 0){
+                    sessionsAccordion.innerHTML = '<div class="text-muted">No sessions.</div>';
+                } else {
+                    data.forEach((s, idx) => {
+                        const itemId = 'sess'+idx;
+                        const roles = (s.roles || []).join(', ');
+                        const headerBtn = `<button class=\"accordion-button collapsed\" type=\"button\" data-bs-toggle=\"collapse\" data-bs-target=\"#collapse${itemId}\" aria-expanded=\"false\" aria-controls=\"collapse${itemId}\">`+
+                            `${s.clientId} / ${s.moniker || 'n/a'} - Session: ${s.sessionId} (Roles: ${roles}) Tokens: ${s.tokenCount}</button>`;
+                        const body = `<div class=\"accordion-body\"><div data-client='${s.clientId}' data-moniker='${s.moniker}' class='token-details-loader text-muted'>Expand to load tokens...</div></div>`;
+                        sessionsAccordion.insertAdjacentHTML('beforeend', `<div class=\"accordion-item\"><h2 class=\"accordion-header\" id=\"heading${itemId}\">${headerBtn}</h2><div id=\"collapse${itemId}\" class=\"accordion-collapse collapse\" aria-labelledby=\"heading${itemId}\" data-bs-parent=\"#sessionsAccordion\">${body}</div></div>`);
+                    });
+                }
+                sessionsLoading.classList.add('d-none');
+                sessionsContent.classList.remove('d-none');
+            } catch(err){
+                sessionsLoading.classList.add('d-none');
+                sessionsError.textContent = 'Failed to load sessions: ' + err;
+                sessionsError.classList.remove('d-none');
+            }
+        }
+
+        sessionsAccordion.addEventListener('show.bs.collapse', async (e)=>{
+            const collapseEl = e.target;
+            const loader = collapseEl.querySelector('.token-details-loader');
+            if(!loader) return;
+            const client = loader.getAttribute('data-client');
+            const moniker = loader.getAttribute('data-moniker');
+            loader.textContent = 'Loading tokens...';
+            try{
+                const r = await fetch(`/api/sessions/${client}/${moniker}`);
+                if(!r.ok) throw new Error('HTTP '+r.status);
+                const data = await r.json();
+                if(!data.tokens){ loader.textContent='No tokens.'; return; }
+                const html = data.tokens.map((t,i)=> renderToken(i,t)).join('');
+                loader.outerHTML = html || '<div class="text-muted">No tokens.</div>';
+                startTokenCountdown();
+            }catch(err){
+                loader.textContent = 'Failed: '+err;
+            }
+        });
+
+        function renderToken(index, t){
+            let claims = t.claims || {}; let expVal = null; let expDate='', expTicks='', remaining='', remainingSec='';
+            if(claims['exp']){ // exp numeric seconds since epoch
+                const first = claims['exp'][0];
+                if(first && !isNaN(first)){
+                    const secs = parseInt(first,10); expVal = new Date(secs*1000);
+                    expDate = expVal.toISOString();
+                    expTicks = (secs*1000*10000 + 621355968000000000).toString();
+                    const diffMs = expVal.getTime() - Date.now();
+                    if(diffMs>0){
+                        const tsSec = Math.floor(diffMs/1000);
+                        const h = Math.floor(tsSec/3600); const m = Math.floor((tsSec%3600)/60); const s = tsSec%60;
+                        remaining = `${h}h ${m}m ${s}s`;
+                        remainingSec = tsSec;
+                    } else { remaining = 'expired'; remainingSec='0'; }
+                }
+            }
+            const claimsHtml = Object.entries(claims).map(([k,vArr])=>{ const label = k === ROLE_URI ? 'role' : (k==='token-index'?'token-index':k); const vals = Array.isArray(vArr)? vArr.join(', ') : vArr; return `<dt class='col-sm-4'>${label}</dt><dd class='col-sm-8'>${vals}</dd>`; }).join('');
+            const timing = expVal? `<div class='small text-muted'>Exp: ${expDate} | Ticks: ${expTicks} | Remaining: <span data-exp-epoch='${Math.floor(expVal.getTime()/1000)}'>${remaining}</span> (${remainingSec}s)</div>`:'';
+            return `<div class='mb-3'><div class='small fw-bold'>Token ${index+1}</div>`+
+                   `<div class='border rounded p-2 mono token-box mb-2'>${t.token}</div>${timing}`+
+                   `<dl class='row claims-dl'>${claimsHtml}</dl></div>`;
+        }
+
+        sessionsModal.addEventListener('show.bs.modal', loadSessions);
+        refreshSessionsBtn.addEventListener('click', loadSessions);
+        sessionsModal?.addEventListener('shown.bs.modal', startTokenCountdown);
+        sessionsModal?.addEventListener('hidden.bs.modal', clearTokenCountdown);
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

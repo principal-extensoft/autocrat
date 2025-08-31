@@ -1,0 +1,20 @@
+@model List<Dictionary<string, object>>
+@{
+    ViewData["Title"] = "Rainbow Colors";
+}
+<h2>Rainbow Colors</h2>
+<table class="table table-sm table-striped table-hover data-table">
+    <thead><tr><th>Name</th><th>Hex</th><th>RGB</th><th>Preview</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model)
+    {
+        var hex = row.GetValueOrDefault("hex")?.ToString();
+        <tr>
+            <td>@row.GetValueOrDefault("name")</td>
+            <td>@hex</td>
+            <td>@row.GetValueOrDefault("rgb")</td>
+            <td><span style="display:inline-block;width:40px;height:20px;background:@hex;border:1px solid #ccc"></span></td>
+        </tr>
+    }
+    </tbody>
+</table>

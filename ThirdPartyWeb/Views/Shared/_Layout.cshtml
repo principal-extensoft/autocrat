@@ -1,0 +1,114 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - ThirdPartyWeb</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/ThirdPartyWeb.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jwt-stoplight.css" />
+</head>
+<body>
+    <div class="jwt-stoplight" id="jwtStoplight" data-bs-toggle="tooltip" data-bs-placement="right" title="Token loading...">
+        <div class="lamp red" id="lampRed"></div>
+        <div class="lamp orange" id="lampOrange"></div>
+        <div class="lamp green" id="lampGreen"></div>
+        <div class="ttl" id="jwtStoplightTtl">--:--</div>
+    </div>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">ThirdPartyWeb</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Home" asp-action="Index">Home</a></li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="dataDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Data</a>
+                            <ul class="dropdown-menu" aria-labelledby="dataDropdown">
+                                <li><a class="dropdown-item" asp-controller="Data" asp-action="USStates">US States</a></li>
+                                <li><a class="dropdown-item" asp-controller="Data" asp-action="WorldCountries">World Countries</a></li>
+                                <li><a class="dropdown-item" asp-controller="Data" asp-action="WorldLanguages">World Languages</a></li>
+                                <li><a class="dropdown-item" asp-controller="Data" asp-action="RainbowColors">Rainbow Colors</a></li>
+                                <li><a class="dropdown-item" asp-controller="Data" asp-action="Animals">Animals (Local)</a></li>
+                            </ul>
+                        </li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+                    </ul>
+                    <div class="d-flex gap-2 align-items-center">
+                        <span class="small text-muted d-none d-lg-inline" id="navTokenStatus"></span>
+                        <button id="showJwtBtn" type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#jwtModal">JWT Token</button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container"><main class="pb-3">@RenderBody()</main></div>
+    <footer class="border-top footer text-muted"><div class="container">&copy; 2025 - ThirdPartyWeb - <a asp-controller="Home" asp-action="Privacy">Privacy</a></div></footer>
+
+    <!-- JWT Modal -->
+    <div class="modal fade" id="jwtModal" tabindex="-1" aria-labelledby="jwtModalLabel" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="jwtModalLabel">JWT Token <small class="text-muted ms-2" id="jwtCountdownHeader"></small></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="jwtLoading" class="text-muted">Loading token...</div><div id="jwtError" class="alert alert-danger d-none"></div><div id="jwtContent" class="d-none jwt-section"><div class="mb-3"><label class="form-label">Raw Token</label><textarea id="jwtRaw" class="form-control jwt-monofont" rows="3" readonly></textarea></div><div class="row g-3"><div class="col-md-6"><h6>Header</h6><pre id="jwtHeader" class="bg-light p-2 border small jwt-monofont"></pre></div><div class="col-md-6"><h6>Payload</h6><div id="jwtPayloadClaims" class="bg-light p-2 border small"><dl id="jwtPayloadDl" class="row mb-0"></dl></div></div></div><div class="mt-3 small"><strong>Expires (UTC):</strong> <span id="jwtExpires"></span><strong class="ms-3">Ticks:</strong> <span id="jwtExpiresTicks"></span><strong class="ms-3">Remaining:</strong> <span id="jwtRemaining"></span><strong class="ms-3">Remaining (s):</strong> <span id="jwtRemainingSeconds"></span><button id="refreshJwtBtn" class="btn btn-sm btn-secondary ms-3">Refresh Token</button></div></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button></div></div></div></div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    const ROLE_URI='http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
+    const modalEl=document.getElementById('jwtModal');
+    const jwtPayloadDl=document.getElementById('jwtPayloadDl');
+    const jwtRaw=document.getElementById('jwtRaw');
+    const jwtHeaderEl=document.getElementById('jwtHeader');
+    const jwtExpiresEl=document.getElementById('jwtExpires');
+    const jwtExpiresTicksEl=document.getElementById('jwtExpiresTicks');
+    const jwtRemainingEl=document.getElementById('jwtRemaining');
+    const jwtRemainingSecondsEl=document.getElementById('jwtRemainingSeconds');
+    const jwtLoading=document.getElementById('jwtLoading');
+    const jwtContent=document.getElementById('jwtContent');
+    const jwtError=document.getElementById('jwtError');
+    const refreshBtn=document.getElementById('refreshJwtBtn');
+    const jwtCountdownHeader=document.getElementById('jwtCountdownHeader');
+    const jwtStoplight=document.getElementById('jwtStoplight');
+    const lampRed=document.getElementById('lampRed');
+    const lampOrange=document.getElementById('lampOrange');
+    const lampGreen=document.getElementById('lampGreen');
+    const jwtStoplightTtl=document.getElementById('jwtStoplightTtl');
+    const navTokenStatus=document.getElementById('navTokenStatus');
+    let jwtCountdownInterval=null,jwtExpiryEpochMs=null,fetchTimer=null,tickTimer=null,modalOpen=false,lastPayload=null;
+    let GREEN_T=90, RED_T=30, INTENSE_Y=10, PANIC=5; // thresholds; INTENSE_Y & PANIC absolute remaining seconds, not relative
+
+    function clearModalCountdown(){ if(jwtCountdownInterval){ clearInterval(jwtCountdownInterval); jwtCountdownInterval=null; } jwtCountdownHeader.textContent=''; }
+    function startModalCountdown(){ clearModalCountdown(); if(!jwtExpiryEpochMs) return; jwtCountdownInterval=setInterval(()=>{ const diff=jwtExpiryEpochMs-Date.now(); if(diff<=0){ jwtCountdownHeader.textContent='Expired'; jwtCountdownHeader.classList.add('countdown-expiring'); clearModalCountdown(); return;} const s=Math.floor(diff/1000); const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60; jwtCountdownHeader.textContent=`${h}h ${m}m ${sec}s remaining`; if(s<=RED_T) jwtCountdownHeader.classList.add('countdown-expiring'); else jwtCountdownHeader.classList.remove('countdown-expiring'); },1000); }
+    function updateStoplightCountdown(){ if(!jwtExpiryEpochMs){ jwtStoplightTtl.textContent='--:--'; setLamps(0); updateNavStatus(null); return;} const diff=jwtExpiryEpochMs-Date.now(); const s=Math.max(0,Math.floor(diff/1000)); const mm=String(Math.floor(s/60)).padStart(2,'0'); const ss=String(s%60).padStart(2,'0'); jwtStoplightTtl.textContent=`${mm}:${ss}`; setLamps(s); updateNavStatus(s); }
+    function updateNavStatus(rem){ if(!navTokenStatus) return; if(rem==null){ navTokenStatus.textContent='(no token)'; return;} navTokenStatus.textContent = rem<=0? 'Expired' : `T-${Math.floor(rem/60)}m${(rem%60).toString().padStart(2,'0')}s`; }
+    function setLamps(rem){
+        lampRed.className='lamp red'; lampOrange.className='lamp orange'; lampGreen.className='lamp green';
+        if(rem<=0 || rem<=RED_T){ lampRed.classList.add('on'); return; }
+        if(rem<=GREEN_T){
+            lampOrange.classList.add('on');
+            if(rem<=INTENSE_Y){ lampOrange.classList.add('intense'); }
+            if(rem<=PANIC){ lampOrange.classList.add('panic'); }
+            return;
+        }
+        lampGreen.classList.add('on');
+    }
+    function formatJson(s){ if(!s) return ''; try{return JSON.stringify(JSON.parse(s),null,2);}catch{return s;} }
+    async function fetchPassive(){ try{ const r=await fetch('/token-info?passive=true'); if(!r.ok) throw new Error(); const d=await r.json(); applyThresholds(d.thresholds); if(modalOpen){ jwtExpiryEpochMs = d.expiresUtc? Date.parse(d.expiresUtc):null; buildTooltip(d); return; } updateFromData(d,false); }catch{ jwtExpiryEpochMs=null; buildTooltip({}); } }
+    function applyThresholds(t){ if(!t) return; GREEN_T=t.greenThresholdSeconds??GREEN_T; RED_T=t.redThresholdSeconds??RED_T; INTENSE_Y=t.intensifyYellowSeconds??INTENSE_Y; PANIC=t.panicSeconds??PANIC; }
+    function schedule(){ if(fetchTimer) clearInterval(fetchTimer); fetchTimer=setInterval(fetchPassive,10000); if(tickTimer) clearInterval(tickTimer); tickTimer=setInterval(updateStoplightCountdown,1000); }
+    async function loadToken(refresh=false){ clearModalCountdown(); jwtError.classList.add('d-none'); jwtLoading.classList.remove('d-none'); jwtContent.classList.add('d-none'); jwtPayloadDl.innerHTML=''; try{ const r=await fetch(`/token-info${refresh?'?refresh=true':''}`); if(!r.ok) throw new Error('HTTP '+r.status); const d=await r.json(); applyThresholds(d.thresholds); updateFromData(d,true); }catch(err){ jwtLoading.classList.add('d-none'); jwtError.textContent='Failed: '+err; jwtError.classList.remove('d-none'); } }
+    function updateFromData(d,opened){ jwtPayloadDl.innerHTML=''; if(!d || !d.token){ jwtExpiryEpochMs=null; updateStoplightCountdown(); buildTooltip(d); return;} jwtRaw.value=d.token||''; jwtHeaderEl.textContent=formatJson(d.header); jwtExpiresEl.textContent=d.expiresUtc||''; jwtExpiresTicksEl.textContent=d.expiresTicks||''; jwtRemainingEl.textContent=d.remaining||''; jwtRemainingSecondsEl.textContent=d.remainingSeconds||''; jwtExpiryEpochMs=d.expiresUtc?Date.parse(d.expiresUtc):null; if(d.payload){ try{ lastPayload=JSON.parse(d.payload);}catch{ lastPayload=null;} } else lastPayload=null; populateClaims(); buildTooltip(d); updateStoplightCountdown(); jwtLoading.classList.add('d-none'); jwtContent.classList.remove('d-none'); if(opened) startModalCountdown(); }
+    function populateClaims(){ if(!lastPayload) return; Object.entries(lastPayload).forEach(([k,v])=>{ const dt=document.createElement('dt'); dt.className='col-sm-4'; dt.textContent=(k===ROLE_URI?'role':k); const dd=document.createElement('dd'); dd.className='col-sm-8'; dd.textContent= typeof v==='object'? JSON.stringify(v): v; jwtPayloadDl.appendChild(dt); jwtPayloadDl.appendChild(dd); }); }
+    function buildTooltip(d){ const lines=[]; if(d && d.expiresUtc) lines.push(`Expires: ${d.expiresUtc}`); if(jwtExpiryEpochMs){ const rem=Math.max(0,Math.floor((jwtExpiryEpochMs-Date.now())/1000)); const mm=String(Math.floor(rem/60)).padStart(2,'0'); const ss=String(rem%60).padStart(2,'0'); lines.push(`Remaining: ${mm}:${ss}`);} if(lastPayload){ const roles=extractRoles(lastPayload); if(roles.length) lines.push(`Roles: ${roles.join(', ')}`); if(lastPayload['token-index']) lines.push(`token-index: ${lastPayload['token-index']}`); if(lastPayload.sub) lines.push(`sub: ${lastPayload.sub}`); if(lastPayload.session_id) lines.push(`session: ${lastPayload.session_id}`); if(lastPayload.moniker) lines.push(`moniker: ${lastPayload.moniker}`);} const tip=lines.join('\n')||'No token'; jwtStoplight.setAttribute('data-bs-original-title',tip); jwtStoplight.setAttribute('title',tip); reinitTooltip(); }
+    function extractRoles(p){ const roles=[]; for(const k in p){ if(k===ROLE_URI||k==='role'||k==='roles'){ const v=p[k]; if(Array.isArray(v)) roles.push(...v); else roles.push(v);} } return [...new Set(roles)]; }
+    function reinitTooltip(){ if(typeof bootstrap==='undefined') return; let inst=bootstrap.Tooltip.getInstance(jwtStoplight); if(inst) inst.dispose(); new bootstrap.Tooltip(jwtStoplight,{trigger:'hover',container:'body'}); }
+    modalEl.addEventListener('show.bs.modal',()=>{ modalOpen=true; loadToken(false); });
+    modalEl.addEventListener('hidden.bs.modal',()=>{ modalOpen=false; clearModalCountdown(); });
+    refreshBtn.addEventListener('click',()=> loadToken(true));
+    jwtStoplight.addEventListener('click',()=>{ const m=new bootstrap.Modal(modalEl); m.show(); });
+    fetchPassive(); schedule();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

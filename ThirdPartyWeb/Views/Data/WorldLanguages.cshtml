@@ -1,0 +1,20 @@
+@model List<Dictionary<string, object>>
+@{
+    ViewData["Title"] = "World Languages";
+}
+<h2>World Languages (Subset)</h2>
+<table class="table table-sm table-striped table-hover data-table">
+    <thead><tr><th>Code</th><th>English Name</th><th>Native Name</th><th>Direction</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model)
+    {
+        var dir = row.GetValueOrDefault("direction")?.ToString();
+        <tr>
+            <td>@row.GetValueOrDefault("code")</td>
+            <td>@row.GetValueOrDefault("englishName")</td>
+            <td dir="@dir">@row.GetValueOrDefault("nativeName")</td>
+            <td>@dir</td>
+        </tr>
+    }
+    </tbody>
+</table>

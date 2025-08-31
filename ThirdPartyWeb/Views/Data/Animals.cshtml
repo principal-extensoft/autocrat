@@ -1,0 +1,29 @@
+@model List<ThirdPartyWeb.Controllers.DataController.AnimalPair>
+@{
+    ViewData["Title"] = "Animals (Noah's Ark Pairs)";
+}
+<h2>Noah's Ark Animal Pairs (Static In-App Data)</h2>
+<p class="text-muted">This page uses only local static data inside ThirdPartyWeb and does NOT fetch the SecuredServiceApi. Navigating here should not cause any token refresh unless one is already required by other activity.</p>
+<table class="table table-sm table-striped table-hover">
+    <thead>
+        <tr>
+            <th>Male</th>
+            <th>Female</th>
+            <th>Scientific Name</th>
+            <th>Class</th>
+            <th>Diet</th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var a in Model)
+    {
+        <tr>
+            <td>@a.Male</td>
+            <td>@a.Female</td>
+            <td><em>@a.ScientificName</em></td>
+            <td>@a.Class</td>
+            <td>@a.Diet</td>
+        </tr>
+    }
+    </tbody>
+</table>

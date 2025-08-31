@@ -1,0 +1,19 @@
+@model List<Dictionary<string, object>>
+@{
+    ViewData["Title"] = "US States";
+}
+<h2>US States & Territories</h2>
+<table class="table table-sm table-striped table-hover data-table">
+    <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Capital</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model)
+    {
+        <tr>
+            <td>@row.GetValueOrDefault("code")</td>
+            <td>@row.GetValueOrDefault("name")</td>
+            <td>@row.GetValueOrDefault("type")</td>
+            <td>@row.GetValueOrDefault("capital")</td>
+        </tr>
+    }
+    </tbody>
+</table>

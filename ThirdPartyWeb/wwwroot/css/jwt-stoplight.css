@@ -1,0 +1,21 @@
+.jwt-section pre { max-height: 200px; overflow:auto; }
+.jwt-monofont { font-family: monospace; font-size: 0.85rem; }
+dt { font-weight: 600; }
+.table.data-table th { position:sticky; top:0; background:#f8f9fa; }
+.countdown-expiring { color: #dc3545; font-weight:600; }
+.jwt-stoplight { position:fixed; left:10px; top:50%; transform:translateY(-50%); width:54px; padding:10px 8px 12px; background:#222; border-radius:16px; display:flex; flex-direction:column; align-items:center; gap:10px; box-shadow:0 0 6px rgba(0,0,0,.35); z-index:1030; cursor:pointer; }
+.jwt-stoplight .lamp { width:24px; height:24px; border-radius:50%; background:#555; opacity:.25; transition:all .35s ease; box-shadow:0 0 4px rgba(0,0,0,.6) inset; }
+.jwt-stoplight .lamp.green.on { background:#28a745; opacity:1; box-shadow:0 0 10px 2px #28a745aa; }
+.jwt-stoplight .lamp.orange.on { background:#ffc107; opacity:1; box-shadow:0 0 10px 2px #ffc107aa; }
+.jwt-stoplight .lamp.red.on { background:#dc3545; opacity:1; box-shadow:0 0 10px 2px #dc3545aa; }
+.jwt-stoplight .ttl { font-size:10px; line-height:1.1; text-align:center; color:#eee; font-family:monospace; word-break:break-word; }
+@media screen and (max-width: 992px){
+  .jwt-stoplight { left:auto; right:8px; top:auto; bottom:8px; transform:none; flex-direction:row; width:auto; padding:6px 10px; border-radius:30px; }
+  .jwt-stoplight .ttl { min-width:90px; text-align:left; }
+}
+/* Intensify (slow pulse) */
+@keyframes pulseYellow { 0%,100% { box-shadow:0 0 6px 2px #ffc107aa,0 0 3px 1px #806000 inset; filter:brightness(1); } 50% { box-shadow:0 0 18px 6px #ffd447,0 0 8px 3px #ffe9a3 inset; filter:brightness(1.35); } }
+.lamp.orange.intense { animation: pulseYellow 1s ease-in-out infinite; }
+/* Panic (fast pulse ~333ms) */
+@keyframes pulseYellowFast { 0%,100% { box-shadow:0 0 10px 3px #ffc107dd,0 0 4px 2px #806000 inset; filter:brightness(1.05); } 50% { box-shadow:0 0 30px 10px #ffe066,0 0 12px 5px #fff4bf inset; filter:brightness(1.55);} }
+.lamp.orange.panic { animation: pulseYellowFast .333s linear infinite !important; }
